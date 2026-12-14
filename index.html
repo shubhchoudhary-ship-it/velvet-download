@@ -342,28 +342,49 @@ dialog::backdrop{background:rgba(15,15,20,.45);-webkit-backdrop-filter:blur(3px)
 <script>
 // 1B. LIVE APK VERSION FETCHER (Local /api/version -> version.json -> Live Supabase app_config)
     (function initLiveVersionSync() {
+      var currentShownVer = '2.0.2';
+      var currentSizeMB = '6.77';
+
+      function cmpSemver(a, b) {
+        var pa = String(a || '').replace(/^v/i, '').split('.').map(function(n) { return parseInt(n, 10) || 0; });
+        var pb = String(b || '').replace(/^v/i, '').split('.').map(function(n) { return parseInt(n, 10) || 0; });
+        var len = Math.max(pa.length, pb.length);
+        for (var i = 0; i < len; i++) {
+          var va = pa[i] || 0;
+          var vb = pb[i] || 0;
+          if (va > vb) return 1;
+          if (va < vb) return -1;
+        }
+        return 0;
+      }
+
+      function isSafeNonSupabaseUrl(u) {
+        return !!u && /^https?:\/\//i.test(u) && !/supabase\.co/i.test(u);
+      }
+
       function applyVersionInfo(version, sizeMB, apkUrl) {
         if (!version) return;
         var cleanVer = String(version).replace(/^v/i, '');
+        if (cmpSemver(cleanVer, currentShownVer) < 0) return;
+
+        var isSameOrNewer = cmpSemver(cleanVer, currentShownVer) > 0;
+        currentShownVer = cleanVer;
+        if (sizeMB) currentSizeMB = sizeMB;
+        var displaySize = sizeMB || (isSameOrNewer ? '' : currentSizeMB);
+
         var androidMeta = document.getElementById('android-apk-meta');
-        var winMeta = document.getElementById('windows-zip-meta');
         var installAndroidVer = document.getElementById('install-android-ver');
         var installAndroidSize = document.getElementById('install-android-size');
-        var installWinVer = document.getElementById('install-windows-ver');
 
         if (androidMeta) {
-          androidMeta.textContent = 'Direct APK • v' + cleanVer + (sizeMB ? ' (' + sizeMB + ' MB)' : '');
-        }
-        if (winMeta) {
-          winMeta.textContent = 'Windows 10 / 11 • v' + cleanVer + ' (Portable)';
+          androidMeta.textContent = 'Direct APK • v' + cleanVer + (displaySize ? ' (' + displaySize + ' MB)' : '');
         }
         if (installAndroidVer) installAndroidVer.textContent = 'v' + cleanVer;
-        if (installAndroidSize && sizeMB) installAndroidSize.textContent = sizeMB;
-        if (installWinVer) installWinVer.textContent = 'v' + cleanVer;
+        if (installAndroidSize && displaySize) installAndroidSize.textContent = displaySize;
 
-        // If running outside localhost and Supabase provides a live cloud APK URL, wire it up
+        // Keep local GitHub Pages Velvet-Music.apk unless a strictly newer release provides a non-Supabase CDN URL
         var isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
-        if (apkUrl && !isLocalHost && /^https?:\/\//i.test(apkUrl)) {
+        if (isSameOrNewer && !isLocalHost && isSafeNonSupabaseUrl(apkUrl)) {
           var heroBtn = document.getElementById('hero-btn-android');
           var navCta = document.querySelector('.nav-cta');
           if (heroBtn) heroBtn.href = apkUrl;
